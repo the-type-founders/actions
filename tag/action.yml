@@ -33,7 +33,7 @@ runs:
     # A patch version is immutable: once a tag has been created for it, it
     # must not be moved. It is therefore created first, so that the major and
     # minor tags, which are moved freely, stay untouched when it exists.
-    - uses: actions/github-script@v9
+    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         OWNER: ${{ steps.context.outputs.organization }}
         REFERENCE: ${{ inputs.reference }}
@@ -54,7 +54,7 @@ runs:
             if (error.status !== 422) throw error;
             core.setFailed(`The tag v${VERSION} already exists.`);
           }
-    - uses: actions/github-script@v9
+    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         OWNER: ${{ steps.context.outputs.organization }}
         REFERENCE: ${{ inputs.reference }}
@@ -80,7 +80,7 @@ runs:
               force: true,
             });
           }
-    - uses: actions/github-script@v9
+    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         OWNER: ${{ steps.context.outputs.organization }}
         REFERENCE: ${{ inputs.reference }}
