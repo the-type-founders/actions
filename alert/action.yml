@@ -30,7 +30,7 @@ runs:
         echo "job=${job}" >> "${GITHUB_OUTPUT}"
       env:
         GH_TOKEN: ${{ inputs.token }}
-    - uses: slackapi/slack-github-action@v4
+    - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
       with:
         webhook: ${{ inputs.webhook }}
         webhook-type: incoming-webhook

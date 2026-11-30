@@ -10,4 +10,4 @@ permissions:
 jobs:
   main:
     name: Run the checks
-    uses: ./.github/workflows/security.yml
+    uses: $/.github/workflows/security.yml

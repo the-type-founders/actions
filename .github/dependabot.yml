@@ -3,6 +3,7 @@ updates:
   - package-ecosystem: github-actions
     directories:
       - /
+      - /alert
       - /checkout
       - /commit
       - /docker
@@ -15,6 +16,8 @@ updates:
       interval: weekly
       day: sunday
       time: "00:00"
+    cooldown:
+      default-days: 7
     groups:
       security-updates:
         applies-to: security-updates
