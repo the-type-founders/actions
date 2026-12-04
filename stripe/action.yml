@@ -1,4 +1,4 @@
-name: Stripe review
+name: Stripe
 
 description: >
   Fail a pull request that changes a Stripe package until a member comments

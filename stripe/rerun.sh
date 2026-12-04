@@ -21,6 +21,8 @@ fi
 WORKFLOW="${WORKFLOW_REF%@*}"
 WORKFLOW="${WORKFLOW##*/}"
 
+# The issue_comment payload has only the pull request's URL, not its head,
+# so look the head up.
 HEAD_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PULL_REQUEST}" --jq .head.sha)
 
 RUN=$(gh run list \
@@ -46,5 +48,5 @@ if [[ "${CONCLUSION}" == "success" ]]; then
   exit 0
 fi
 
-echo "Re-running the failed jobs of run ${RUN} for ${HEAD_SHA}."
+echo "Re-running the failed jobs of run ${RUN} for ${HEAD_SHA}..."
 gh run rerun "${RUN}" --repo "${GITHUB_REPOSITORY}" --failed
