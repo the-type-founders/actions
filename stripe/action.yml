@@ -1,0 +1,31 @@
+name: Stripe
+
+description: >
+  Fail a pull request that changes a Stripe package until a member comments
+  stripe-reviewed after its latest commit, and re-run that check when such a
+  comment arrives.
+
+inputs:
+  token:
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - if: github.event_name == 'pull_request'
+      shell: bash
+      run: '"${GITHUB_ACTION_PATH}/review.sh"'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PULL_REQUEST: ${{ github.event.pull_request.number }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    - if: github.event_name == 'issue_comment'
+      shell: bash
+      run: '"${GITHUB_ACTION_PATH}/rerun.sh"'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PULL_REQUEST: ${{ github.event.issue.number }}
+        COMMENT_ASSOCIATION: ${{ github.event.comment.author_association }}
+        COMMENT_USER_TYPE: ${{ github.event.comment.user.type }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}

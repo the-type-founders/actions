@@ -1,0 +1,31 @@
+name: Stripe
+
+on:
+  workflow_call:
+
+# The caller is expected to run on pull_request and on issue_comment of type
+# created, and to grant the permissions below. Without pull-requests: write,
+# the report is only in the log.
+jobs:
+  review:
+    name: Stripe
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: $/stripe
+
+  rerun:
+    name: Re-run Stripe
+    if: |
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, 'stripe-reviewed')
+    permissions:
+      actions: write
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: $/stripe
