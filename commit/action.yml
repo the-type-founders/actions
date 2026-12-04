@@ -19,20 +19,39 @@ inputs:
     default: ""
   gpg_passphrase:
     default: ""
+  # Commit
+  name:
+    default: The Type Founders
+  email:
+    default: admin@thetypefounders.com
   message:
     required: true
   push:
+    description: >
+      Whether to push the branch and create or update the pull request. When
+      false, the commit stays local, for a later step to push along with its
+      own, and the pull request is never closed.
     default: true
+  force:
+    description: >
+      Whether to commit even when nothing is staged, in which case the commit
+      is empty. The branch is then pushed and the pull request created or
+      updated as usual instead of being closed.
+    default: false
+  # Pull request
   title:
     default: ""
   description:
     default: This pull request has been created automatically.
-  draft:
-    default: false
   reviewer:
     default: ""
-  force:
+  draft:
     default: false
+  close:
+    description: >
+      Whether to close the pull request and delete its branch when there is
+      nothing to commit.
+    default: true
 
 runs:
   using: composite
@@ -47,11 +66,6 @@ runs:
         workdir: ${{ inputs.path }}
     - shell: bash
       run: |
-        if [[ "${FORCE}" != true ]]; then
-          if git diff --cached --exit-code > /dev/null; then
-            exit 0
-          fi
-        fi
         if [[ -z "${TITLE}" ]]; then
           title=$(echo "${MESSAGE}" | head -1)
         else
@@ -67,8 +81,33 @@ runs:
         else
           head="${HEAD}"
         fi
-        git config user.name "The Type Founders"
-        git config user.email admin@thetypefounders.com
+        if [[ "${FORCE}" != true ]]; then
+          if git diff --cached --exit-code > /dev/null; then
+            if [[ "${CLOSE}" != true || "${PUSH}" != true ]]; then
+              exit 0
+            fi
+            # Being on the branch means an earlier step has committed to it.
+            if [[ "$(git rev-parse --abbrev-ref HEAD)" == "${head}" ]]; then
+              exit 0
+            fi
+            number=$(
+              gh pr list \
+                --base "${BASE}" \
+                --head "${head}" \
+                --json number \
+                --jq ".[].number"
+            )
+            if [[ -z "${number}" ]]; then
+              exit 0
+            fi
+            gh pr close "${number}" \
+              --delete-branch \
+              --comment "There is nothing left to change."
+            exit 0
+          fi
+        fi
+        git config user.name "${NAME}"
+        git config user.email "${EMAIL}"
         if [[ "$(git rev-parse --abbrev-ref HEAD)" != "${head}" ]]; then
           git checkout -b "${head}"
         fi
@@ -111,10 +150,15 @@ runs:
         BASE: ${{ inputs.base }}
         HEAD: ${{ inputs.head }}
         GH_TOKEN: ${{ inputs.token }}
+        # Commit
+        NAME: ${{ inputs.name }}
+        EMAIL: ${{ inputs.email }}
         MESSAGE: ${{ inputs.message }}
         PUSH: ${{ inputs.push }}
+        FORCE: ${{ inputs.force }}
+        # Pull request
         TITLE: ${{ inputs.title }}
         DESCRIPTION: ${{ inputs.description }}
-        DRAFT: ${{ inputs.draft }}
         REVIEWER: ${{ inputs.reviewer }}
-        FORCE: ${{ inputs.force }}
+        DRAFT: ${{ inputs.draft }}
+        CLOSE: ${{ inputs.close }}
