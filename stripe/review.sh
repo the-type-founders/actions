@@ -44,8 +44,27 @@ while read -r path; do
 done < <(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PULL_REQUEST}/files" \
   --jq '.[] | select(.filename | test("(^|/)package(-lock)?\\.json$")) | .filename')
 
+COMMENTS="repos/${GITHUB_REPOSITORY}/issues/${PULL_REQUEST}/comments"
+MARKER="<!-- stripe -->"
+REPORT="${RUNNER_TEMP:-/tmp}/stripe.md"
+
+# The previous comment is replaced, so that the latest one reflects the latest
+# commit. Posting requires pull-requests: write, which is optional: without
+# it, the report is only in the log.
+remove() {
+  gh api "${COMMENTS}" --paginate \
+    --jq ".[] | select(.body | startswith(\"${MARKER}\")) | .id" \
+    | xargs -I {} gh api --silent --method DELETE \
+      "repos/${GITHUB_REPOSITORY}/issues/comments/{}"
+}
+post() {
+  remove && gh api --silent --method POST "${COMMENTS}" --field "body=@${REPORT}"
+}
+
 if [[ ${#changed[@]} -eq 0 ]]; then
   echo "No Stripe changes."
+  # A later commit may have dropped the Stripe changes of an earlier one.
+  remove || echo "The previous comment has not been removed."
   exit 0
 fi
 
@@ -56,7 +75,7 @@ echo
 HEAD_DATE=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}" \
   --jq .commit.committer.date)
 
-REVIEWER=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PULL_REQUEST}/comments" \
+REVIEWER=$(gh api --paginate "${COMMENTS}" \
   | jq -r --arg since "${HEAD_DATE}" '.[]
     | select(.user.type != "Bot")
     | select(.author_association == "OWNER"
@@ -66,15 +85,43 @@ REVIEWER=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PULL_REQUEST}/
     | select(.body | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | index("stripe-reviewed"))
     | .user.login' 2>/dev/null | tail -n 1 || true)
 
+{
+  echo "${MARKER}"
+  echo
+  echo '# Stripe'
+  echo
+  if [[ -n "${REVIEWER}" ]]; then
+    echo '> [!NOTE]'
+    echo "> Reviewed by ${REVIEWER} after the latest commit."
+  else
+    echo '> [!WARNING]'
+    echo '> '`
+      `'The following Stripe packages have changed. '`
+      `'Please check that the pinned apiVersion still matches the new SDK, '`
+      `'then comment a line reading exactly `stripe-reviewed`. '`
+      `'Only a comment from a member after the latest commit counts.'
+  fi
+  echo
+  echo '<details>'
+  echo
+  echo '```'
+  printf '%s\n' "${changed[@]}"
+  echo '```'
+  echo
+  echo '</details>'
+} > "${REPORT}"
+
+if ! post; then
+  echo "The report has not been posted as a comment."
+fi
+
 if [[ -n "${REVIEWER}" ]]; then
   echo "Reviewed by ${REVIEWER} after the latest commit (${HEAD_DATE})."
   exit 0
 fi
 
-cat <<EOF
-::error::Stripe update needs review. Check that the repository's pinned Stripe
-apiVersion still matches the new SDK, then comment a line reading exactly
-stripe-reviewed. Only a comment from a member made after the latest commit
-(${HEAD_DATE}) counts.
-EOF
+echo "::error::Stripe update needs review. Check that the pinned apiVersion" \
+  "still matches the new SDK, then comment a line reading exactly" \
+  "stripe-reviewed. Only a comment from a member after the latest commit" \
+  "(${HEAD_DATE}) counts."
 exit 1
