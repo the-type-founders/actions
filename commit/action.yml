@@ -5,8 +5,6 @@ inputs:
     default: main
   head:
     default: ""
-  path:
-    default: "."
   token:
     description: >
       The token used for the GitHub API, that is, for creating the pull request.
@@ -19,6 +17,8 @@ inputs:
     default: ""
   gpg_passphrase:
     default: ""
+  path:
+    default: "."
   # Commit
   name:
     default: The Type Founders

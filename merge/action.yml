@@ -1,14 +1,14 @@
 name: Merge
 
 inputs:
-  path:
-    default: "."
   token:
     default: ${{ github.token }}
   gpg_private_key:
     default: ""
   gpg_passphrase:
     default: ""
+  path:
+    default: "."
   name:
     default: The Type Founders
   email:
