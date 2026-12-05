@@ -1,6 +1,8 @@
 name: Alert
 
 inputs:
+  token:
+    default: ${{ github.token }}
   webhook:
     required: true
   color:
@@ -9,8 +11,6 @@ inputs:
     default: Failed job on GitHub Actions
   footer:
     default: ""
-  token:
-    default: ${{ github.token }}
 
 runs:
   using: composite
