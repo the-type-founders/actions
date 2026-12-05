@@ -106,9 +106,7 @@ runs:
             if [[ -z "${number}" ]]; then
               exit 0
             fi
-            gh pr close "${number}" \
-              --delete-branch \
-              --comment "There is nothing left to change."
+            gh pr close "${number}" --delete-branch
             exit 0
           fi
         fi
