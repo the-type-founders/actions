@@ -3,10 +3,16 @@ name: Merge
 inputs:
   token:
     default: ${{ github.token }}
+  gpg-private-key:
+    default: ""
+  gpg-passphrase:
+    default: ""
   gpg_private_key:
     default: ""
+    deprecationMessage: Use gpg-private-key instead.
   gpg_passphrase:
     default: ""
+    deprecationMessage: Use gpg-passphrase instead.
   path:
     default: "."
   name:
@@ -25,11 +31,11 @@ runs:
         fetch-depth: 0
         # The last step pushes with the stored credentials.
         persist-credentials: true # zizmor: ignore[artipacked]
-    - if: inputs.gpg_private_key != ''
+    - if: (inputs.gpg-private-key || inputs.gpg_private_key) != ''
       uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
       with:
-        gpg_private_key: ${{ inputs.gpg_private_key }}
-        passphrase: ${{ inputs.gpg_passphrase }}
+        gpg_private_key: ${{ inputs.gpg-private-key || inputs.gpg_private_key }}
+        passphrase: ${{ inputs.gpg-passphrase || inputs.gpg_passphrase }}
         git_user_signingkey: true
         git_commit_gpgsign: true
         workdir: ${{ inputs.path }}
@@ -74,7 +80,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         PULL_REQUEST: ${{ github.event.pull_request.number }}
-    - if: inputs.gpg_private_key != ''
+    - if: (inputs.gpg-private-key || inputs.gpg_private_key) != ''
       shell: bash
       run: |
         if git merge-base --is-ancestor \
@@ -95,7 +101,7 @@ runs:
         HEAD: ${{ github.event.pull_request.head.ref }}
         NAME: ${{ inputs.name }}
         EMAIL: ${{ inputs.email }}
-    - if: inputs.gpg_private_key == ''
+    - if: (inputs.gpg-private-key || inputs.gpg_private_key) == ''
       shell: bash
       run: |
         git merge --ff-only "origin/${HEAD}"
