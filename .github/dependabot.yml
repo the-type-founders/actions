@@ -13,11 +13,12 @@ updates:
       - /security/leaks
       - /security/vulnerabilities
     schedule:
-      interval: weekly
-      day: sunday
+      interval: monthly
       time: "00:00"
     cooldown:
       default-days: 7
+      exclude:
+        - "the-type-founders/*"
     groups:
       security-updates:
         applies-to: security-updates
