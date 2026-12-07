@@ -8,7 +8,7 @@ on:
 # the report is only in the log.
 jobs:
   review:
-    name: Stripe
+    name: Review
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
@@ -18,7 +18,7 @@ jobs:
       - uses: $/stripe
 
   rerun:
-    name: Re-run Stripe
+    name: Re-run
     if: |
       github.event_name == 'issue_comment' &&
       github.event.issue.pull_request &&
