@@ -1,0 +1,43 @@
+name: Dependabot
+
+on:
+  workflow_call:
+    inputs:
+      dry-run:
+        description: Only report what would happen.
+        type: boolean
+        default: false
+    secrets:
+      client-id:
+        description: The client ID of the GitHub App that approves and merges.
+        required: true
+      private-key:
+        description: The private key of that GitHub App.
+        required: true
+
+# The caller runs on pull_request. Runs that Dependabot triggers receive only
+# Dependabot secrets, not Actions secrets, so the app's credentials must be
+# stored as Dependabot secrets. The app needs contents, pull requests and
+# workflows write access, and auto-merge must be allowed in the repository.
+jobs:
+  merge:
+    name: Merge
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.client-id }}
+          private-key: ${{ secrets.private-key }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          # Merging changes to workflow files, as GitHub Actions updates
+          # make, needs this too.
+          permission-workflows: write
+      - uses: $/dependabot
+        with:
+          token: ${{ steps.token.outputs.token }}
+          dry-run: ${{ inputs.dry-run }}
