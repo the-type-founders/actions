@@ -78,7 +78,7 @@ REVIEW=needs-human-review
 # warning, not a different outcome.
 label() {
   local add="$1" remove="$2" color="$3" description="$4"
-  gh label create "${add}" --color "${color}" --description "${description}" \
+  gh label create "${add}" --repo "${GITHUB_REPOSITORY}" --color "${color}" --description "${description}" \
     > /dev/null 2>&1 || true
   gh pr edit "${PULL_REQUEST}" --add-label "${add}" > /dev/null \
     || echo "::warning::The ${add} label has not been set."
