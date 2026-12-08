@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Approves a Dependabot pull request and enables auto-merge when every update
 # is a patch, or a minor update of a package past 0.x, and the base branch
-# requires status checks, which GitHub waits for before it merges. Otherwise
-# it leaves the pull request for a person, and turns auto-merge off in case a
-# later commit made an eligible pull request ineligible.
+# requires status checks, which GitHub waits for before it merges. Every
+# commit must be Dependabot's own and signed, so that nobody's code is approved
+# in Dependabot's name. Otherwise it leaves the pull request for a person, and
+# turns auto-merge off in case a later commit made an eligible pull request
+# ineligible. A label records either outcome.
 
 set -euo pipefail
 
@@ -30,6 +32,21 @@ checks=$(gh api "repos/${GITHUB_REPOSITORY}/branches/${BASE}" \
 if [[ "${checks}" == 0 ]]; then
   reasons+=$'\n'"${BASE} requires no status checks, so nothing would test the update before it merges."
 fi
+
+# A commit that someone else pushed onto the branch is not Dependabot's update.
+# An unknown author counts as someone else.
+if foreign=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PULL_REQUEST_NUMBER}/commits" \
+  --jq '.[] | select(.author.login != "dependabot[bot]" or .commit.verification.verified != true)
+    | "\(.sha[0:7]) by \(.author.login // .commit.author.name)\(if .commit.verification.verified then "" else ", unsigned" end)"' \
+  2> /dev/null); then
+  while read -r commit; do
+    if [[ -n "${commit}" ]]; then
+      reasons+=$'\n'"Commit ${commit} is not Dependabot's own signed commit."
+    fi
+  done <<< "${foreign}"
+else
+  reasons+=$'\n'"The commits could not be read to check who made them."
+fi
 reasons=$(sed '/^$/d' <<< "${reasons}")
 
 {
@@ -54,8 +71,24 @@ if [[ "${DRY_RUN}" == true ]]; then
   exit 0
 fi
 
+APPROVED=auto-approved-dependency
+REVIEW=needs-human-review
+
+# Labels make either outcome easy to find later. Failing to set one is worth a
+# warning, not a different outcome.
+label() {
+  local add="$1" remove="$2" color="$3" description="$4"
+  gh label create "${add}" --color "${color}" --description "${description}" \
+    > /dev/null 2>&1 || true
+  gh pr edit "${PULL_REQUEST}" --add-label "${add}" > /dev/null \
+    || echo "::warning::The ${add} label has not been set."
+  # The other label may not exist, in the repository or on the pull request.
+  gh pr edit "${PULL_REQUEST}" --remove-label "${remove}" > /dev/null 2>&1 || true
+}
+
 if [[ -n "${reasons}" ]]; then
   gh pr merge --disable-auto "${PULL_REQUEST}" 2> /dev/null || true
+  label "${REVIEW}" "${APPROVED}" D93F0B 'A Dependabot update that needs a person'
   exit 0
 fi
 
@@ -63,3 +96,4 @@ gh pr review --approve "${PULL_REQUEST}" --body "$(printf '%s\n\n%s\n' \
   'Approved automatically: every update is a patch, or a minor update past 0.x. It merges once the required checks pass.' \
   "${updates}")"
 gh pr merge --auto --squash "${PULL_REQUEST}"
+label "${APPROVED}" "${REVIEW}" 0E8A16 'A Dependabot update approved automatically'
