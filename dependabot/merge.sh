@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Approves a Dependabot pull request and enables auto-merge when every update
 # is a patch, or a minor update of a package past 0.x, and the base branch
-# requires status checks, which GitHub waits for before it merges. Every
+# requires status checks, which GitHub waits for before it merges. Stripe
+# packages are left to a person whatever the update, as the Stripe review
+# expects: the pinned apiVersion has to match the new SDK. Every
 # commit must be Dependabot's own and signed, so that nobody's code is approved
 # in Dependabot's name. Otherwise it leaves the pull request for a person, and
 # turns auto-merge off in case a later commit made an eligible pull request
@@ -14,7 +16,9 @@ reasons=$(jq -r '
   def major: tostring | ltrimstr("v") | (capture("^(?<m>[0-9]+)\\.") // {}) | .m;
   if length == 0 then "No updates were recognized." else .[] |
     "\(.dependencyName) \(.prevVersion) → \(.newVersion)" as $update |
-    if .updateType == "version-update:semver-patch" then empty
+    if .dependencyName | test("^(stripe|@stripe/.+)$") then
+      "\($update): Stripe updates are reviewed by hand, against the pinned apiVersion"
+    elif .updateType == "version-update:semver-patch" then empty
     elif .updateType == "version-update:semver-minor" then
       if (.prevVersion | major) == null then "\($update): the version is not semantic"
       elif (.prevVersion | major) == "0" then "\($update): a minor update before 1.0 may break"
