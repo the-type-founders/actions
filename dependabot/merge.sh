@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Approves a Dependabot pull request and enables auto-merge when every update
-# is a patch, or a minor update of a package past 0.x, and the base branch
-# requires status checks, which GitHub waits for before it merges. Stripe
-# packages are left to a person whatever the update, as the Stripe review
-# expects: the pinned apiVersion has to match the new SDK. Every
-# commit must be Dependabot's own and signed, so that nobody's code is approved
-# in Dependabot's name. Otherwise it leaves the pull request for a person, and
-# turns auto-merge off in case a later commit made an eligible pull request
-# ineligible. A label records either outcome.
+# Approves and merges a Dependabot pull request when every update is a patch,
+# or a minor update of a package past 0.x, and every required status check has
+# passed on its head commit. Stripe packages are left to a person whatever the
+# update, as the Stripe review expects: the pinned apiVersion has to match the
+# new SDK. Every commit must be Dependabot's own and signed, so that nobody's
+# code is approved in Dependabot's name, and the merge names the head commit
+# that was checked, so that nothing pushed afterwards is merged with it.
+#
+# The caller runs this as the last job of the build, after the jobs that report
+# the required checks, so nothing waits here: a required check that has not
+# passed by now leaves the pull request for a person. Auto-merge is not used,
+# so repositories can keep it off; with it on, GitHub offers it as the default
+# way to merge every pull request. A label records either outcome.
 
 set -euo pipefail
 
@@ -30,11 +34,54 @@ reasons=$(jq -r '
 updates=$(jq -r '.[] | "- \(.dependencyName) \(.prevVersion) → \(.newVersion) (\(.updateType // "unknown" | ltrimstr("version-update:")))"' \
   <<< "${DEPENDENCIES:-[]}")
 
-# Auto-merge waits only for required checks: without any, it merges at once.
-checks=$(gh api "repos/${GITHUB_REPOSITORY}/branches/${BASE}" \
-  --jq '.protection.required_status_checks.contexts // [] | length' 2> /dev/null || echo 0)
+# Prints "context<TAB>state" for every required check on the head commit, the
+# state being success, failure or pending; a check that has not reported is
+# pending. As for branch protection, a neutral or skipped check run passes.
+states() {
+  local required="$1" runs statuses
+  runs=$(mktemp)
+  statuses=$(mktemp)
+  # Called in a condition, where set -e does not apply: fail explicitly.
+  gh api --paginate --slurp \
+    "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs?per_page=100" > "${runs}" \
+    && gh api --paginate --slurp \
+      "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/statuses?per_page=100" > "${statuses}" \
+    && jq -nr --slurpfile runs "${runs}" --slurpfile statuses "${statuses}" \
+    --argjson required "${required}" '
+    ($runs[0] | map(.check_runs[])) as $runs |
+    ($statuses[0] | add // []) as $statuses |
+    $required[] as $context |
+    ([$runs[] | select(.name == $context)] | max_by(.id)) as $run |
+    ([$statuses[] | select(.context == $context)] | first) as $status |
+    if $run != null then
+      if $run.status != "completed" then "pending"
+      elif ($run.conclusion | IN("success", "neutral", "skipped")) then "success"
+      else "failure" end
+    elif $status == null or $status.state == "pending" then "pending"
+    elif $status.state == "success" then "success"
+    else "failure" end |
+    "\($context)\t\(.)"' \
+    || { rm -f "${runs}" "${statuses}"; return 1; }
+  rm -f "${runs}" "${statuses}"
+}
+
+# Without required checks, nothing would test the update. With them, each must
+# have passed by now: the caller runs this after the jobs that report them.
+required=$(gh api "repos/${GITHUB_REPOSITORY}/branches/${BASE}" \
+  --jq '.protection.required_status_checks.contexts // []' 2> /dev/null || echo '[]')
+checks=$(jq length <<< "${required}")
 if [[ "${checks}" == 0 ]]; then
   reasons+=$'\n'"${BASE} requires no status checks, so nothing would test the update before it merges."
+elif current=$(states "${required}" 2> /dev/null); then
+  while IFS=$'\t' read -r context state; do
+    case "${state}" in
+      success) ;;
+      failure) reasons+=$'\n'"The required check ${context} failed." ;;
+      *) reasons+=$'\n'"The required check ${context} has not finished; is it reported by a job that this one needs?" ;;
+    esac
+  done <<< "${current}"
+else
+  reasons+=$'\n'"The required checks could not be read."
 fi
 
 # A commit that someone else pushed onto the branch is not Dependabot's update.
@@ -53,13 +100,17 @@ else
 fi
 reasons=$(sed '/^$/d' <<< "${reasons}")
 
+summary() {
+  tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+}
+
 {
   echo '# Dependabot'
   echo
   echo "${updates:-No updates were recognized.}"
   echo
   if [[ -z "${reasons}" ]]; then
-    echo "Eligible: approved, and merged once the ${checks} required checks pass."
+    echo "Eligible: the ${checks} required checks passed on ${HEAD_SHA:0:7}, so it is approved and merged."
   else
     echo 'Left for a person:'
     echo
@@ -69,7 +120,7 @@ reasons=$(sed '/^$/d' <<< "${reasons}")
     echo
     echo '_Dry run: nothing was approved or merged._'
   fi
-} | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+} | summary
 
 if [[ "${DRY_RUN}" == true ]]; then
   exit 0
@@ -89,15 +140,28 @@ label() {
   # The other label may not exist, in the repository or on the pull request.
   gh pr edit "${PULL_REQUEST}" --remove-label "${remove}" > /dev/null 2>&1 || true
 }
+leave() {
+  label "${REVIEW}" "${APPROVED}" D93F0B 'A Dependabot update that needs a person'
+}
 
 if [[ -n "${reasons}" ]]; then
-  gh pr merge --disable-auto "${PULL_REQUEST}" 2> /dev/null || true
-  label "${REVIEW}" "${APPROVED}" D93F0B 'A Dependabot update that needs a person'
+  leave
   exit 0
 fi
 
+# Merge exactly the commit that was checked: if anything was pushed since,
+# GitHub refuses the merge.
 gh pr review --approve "${PULL_REQUEST}" --body "$(printf '%s\n\n%s\n' \
-  'Approved automatically: every update is a patch, or a minor update past 0.x. It merges once the required checks pass.' \
+  "Approved automatically: every update is a patch, or a minor update past 0.x, and the required checks passed on ${HEAD_SHA:0:7}." \
   "${updates}")"
-gh pr merge --auto --squash "${PULL_REQUEST}"
-label "${APPROVED}" "${REVIEW}" 0E8A16 'A Dependabot update approved automatically'
+if ! gh pr merge --squash --match-head-commit "${HEAD_SHA}" "${PULL_REQUEST}"; then
+  {
+    echo
+    echo 'Left for a person: the merge failed.'
+  } | summary
+  leave
+  echo "::error::The pull request could not be merged."
+  exit 1
+fi
+label "${APPROVED}" "${REVIEW}" 0E8A16 'A Dependabot update merged automatically'
+echo $'\nMerged.' | summary
