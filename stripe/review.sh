@@ -75,15 +75,38 @@ echo
 HEAD_DATE=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}" \
   --jq .commit.committer.date)
 
-REVIEWER=$(gh api --paginate "${COMMENTS}" \
-  | jq -r --arg since "${HEAD_DATE}" '.[]
-    | select(.user.type != "Bot")
-    | select(.author_association == "OWNER"
-        or .author_association == "MEMBER"
-        or .author_association == "COLLABORATOR")
-    | select(.created_at > $since)
-    | select(.body | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | index("stripe-reviewed"))
-    | .user.login' 2>/dev/null | tail -n 1 || true)
+# Print "login association" for every stripe-reviewed comment by a person
+# after the latest commit, oldest first.
+candidates() {
+  gh api --paginate "${COMMENTS}" \
+    | jq -r --arg since "${HEAD_DATE}" '.[]
+      | select(.user.type != "Bot")
+      | select(.created_at > $since)
+      | select(.body | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | index("stripe-reviewed"))
+      | "\(.user.login) \(.author_association)"' 2>/dev/null || true
+}
+
+# Whether a commenter counts as a member. The token of a workflow cannot see
+# private organization membership, so a private member's comment reads as
+# CONTRIBUTOR; anyone who can write to the repository counts as well.
+member() {
+  local login="$1" association="$2" permission
+  case "${association}" in
+    OWNER | MEMBER | COLLABORATOR) return 0 ;;
+  esac
+  permission=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${login}/permission" \
+    --jq .permission 2>/dev/null || true)
+  [[ "${permission}" == "admin" || "${permission}" == "write" ]]
+}
+
+# The latest comment by a member wins.
+REVIEWER=""
+while read -r login association; do
+  [[ -z "${login}" ]] && continue
+  if member "${login}" "${association}"; then
+    REVIEWER="${login}"
+  fi
+done < <(candidates)
 
 {
   echo "${MARKER}"

@@ -1,9 +1,9 @@
 name: Stripe
 
 description: >
-  Fail a pull request that changes a Stripe package until a member comments
-  stripe-reviewed after its latest commit, and re-run that check when such a
-  comment arrives.
+  Fail a pull request that changes a Stripe package until a member, or anyone
+  with write access, comments stripe-reviewed after its latest commit, and
+  re-run that check when such a comment arrives.
 
 inputs:
   token:
