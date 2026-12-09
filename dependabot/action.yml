@@ -1,16 +1,17 @@
 name: Dependabot
 
 description: >
-  Approve a Dependabot pull request and enable auto-merge when every update in
-  it is a patch, or a minor update of a package past 0.x, and the base branch
-  requires status checks. GitHub then merges it once those checks pass.
-  Anything else is left for a person.
+  Approve and merge a Dependabot pull request when every update in it is a
+  patch, or a minor update of a package past 0.x, and not a Stripe package,
+  and every required status check has passed. Run it after the jobs that
+  report those checks. Anything else is left for a person.
 
 inputs:
   token:
     description: >
-      A token that may approve and merge the pull request, from a GitHub App
-      whose approval counts toward the required reviews.
+      A token that may read checks and commit statuses and approve and merge
+      the pull request, from a GitHub App whose approval counts toward the
+      required reviews.
     required: true
   dry-run:
     description: Only report what would happen.
@@ -30,5 +31,6 @@ runs:
         DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
         PULL_REQUEST: ${{ github.event.pull_request.html_url }}
         PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         BASE: ${{ github.event.pull_request.base.ref }}
         DRY_RUN: ${{ inputs.dry-run }}

@@ -15,15 +15,19 @@ on:
         description: The private key of that GitHub App.
         required: true
 
-# The caller runs on pull_request. Runs that Dependabot triggers receive only
+# The caller is a job of the build workflow, which runs on pull_request, and
+# needs the jobs that report the required status checks, so that it starts
+# only once they have passed. Runs that Dependabot triggers receive only
 # Dependabot secrets, not Actions secrets, so the app's credentials must be
 # stored as Dependabot secrets. The app needs contents, pull requests and
-# workflows write access, and auto-merge must be allowed in the repository.
+# workflows write access, and checks and commit statuses read access.
+# Auto-merge is not used and can stay off in the repository.
 jobs:
   merge:
     name: Merge
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     permissions: {}
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - id: token
@@ -32,8 +36,10 @@ jobs:
           client-id: ${{ secrets.client-id }}
           private-key: ${{ secrets.private-key }}
           repositories: ${{ github.event.repository.name }}
+          permission-checks: read
           permission-contents: write
           permission-pull-requests: write
+          permission-statuses: read
           # Merging changes to workflow files, as GitHub Actions updates
           # make, needs this too.
           permission-workflows: write
