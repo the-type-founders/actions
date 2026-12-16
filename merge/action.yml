@@ -78,7 +78,7 @@ runs:
           break
         done
       env:
-        GH_TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ inputs.token }}
         PULL_REQUEST: ${{ github.event.pull_request.number }}
     - if: (inputs.gpg-private-key || inputs.gpg_private_key) != ''
       shell: bash
