@@ -2,7 +2,7 @@ name: Stripe
 
 on:
   pull_request:
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] see stripe.yml
     types:
       - created
 
