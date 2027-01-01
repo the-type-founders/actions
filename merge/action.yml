@@ -32,7 +32,7 @@ runs:
         # The last step pushes with the stored credentials.
         persist-credentials: true # zizmor: ignore[artipacked]
     - if: (inputs.gpg-private-key || inputs.gpg_private_key) != ''
-      uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
+      uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
       with:
         gpg_private_key: ${{ inputs.gpg-private-key || inputs.gpg_private_key }}
         passphrase: ${{ inputs.gpg-passphrase || inputs.gpg_passphrase }}
